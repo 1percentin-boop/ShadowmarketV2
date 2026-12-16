@@ -67,6 +67,7 @@ const PRICE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 type MarketState = {
   session: Session;
   authLoading: boolean;
+  authError: string | null;
   isSuperAdmin: boolean;
   authUser: { id: string; email: string } | null;
   authProfile: DbProfile | null;
@@ -693,6 +694,7 @@ const SEED_BRAND_RECORDS: BrandRecord[] = [];
 const DEFAULT_STATE: MarketState = {
   session: { role: null, email: '', isVerified: false },
   authLoading: true,
+  authError: null,
   isSuperAdmin: false,
   authUser: null,
   authProfile: null,
@@ -746,6 +748,7 @@ type MarketContextValue = MarketState & {
   frozenInDispute: number;
   totalPrincipalBoosted: number;
   totalUpiPayouts: number;
+  clearAuthError: () => void;
   signIn: (role: 'consumer' | 'brand', email: string) => void;
   verifyConsumer: () => void;
   signOut: () => void;
@@ -1816,15 +1819,20 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     // Atomic portal sign-in: sets a module-level lock BEFORE touching Supabase
     // so the SIGNED_IN listener event can never mount a dashboard mid-check,
     // verifies profiles.role, and either commits hydration or fully wipes the
-    // session — never both.
+    // session — never both. Deliberately does NOT touch authLoading: flipping
+    // the global flag unmounts the login screen mid-submit (the landing route
+    // swaps it for a full-screen spinner), destroying the form's error state.
+    // The form's own local spinner covers button feedback; authError lives in
+    // context so the message survives any re-render.
     const supabaseSignIn = async (email: string, password: string, expectedPortalRole: 'consumer' | 'brand') => {
-      setState((s) => ({ ...s, authLoading: true }));
+      setState((s) => ({ ...s, authError: null }));
       setVerifyingPortalLogin(true);
       try {
         const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
         if (signInError || !data.user) {
-          setState((s) => ({ ...s, authLoading: false }));
-          return { error: normalizeSignInError(signInError?.message), wrongPortal: null as 'consumer' | 'brand' | null };
+          const friendly = normalizeSignInError(signInError?.message);
+          setState((s) => ({ ...s, authError: friendly }));
+          return { error: friendly, wrongPortal: null as 'consumer' | 'brand' | null };
         }
         const user = data.user;
         const { data: profileRes } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
@@ -1839,6 +1847,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
           const message = actualRole === 'brand'
             ? 'This email is registered as a Brand account. Please sign in from the Brand Portal.'
             : 'This email is registered as a Consumer account. Please sign in from the Consumer Portal.';
+          setState((s) => ({ ...s, authError: message }));
           pushToast('error', message);
           return { error: message, wrongPortal: actualRole };
         }
@@ -1847,6 +1856,10 @@ export function MarketProvider({ children }: { children: ReactNode }) {
         const isSuperAdmin = user.app_metadata?.role === 'superadmin';
         await hydrateRef.current?.(user.id, user.email ?? '', isSuperAdmin, user.user_metadata?.role);
         return { error: null, wrongPortal: null };
+      } catch (err) {
+        const friendly = err instanceof Error && err.message ? err.message : 'Incorrect email or password.';
+        setState((s) => ({ ...s, authError: friendly }));
+        return { error: friendly, wrongPortal: null as 'consumer' | 'brand' | null };
       } finally {
         setVerifyingPortalLogin(false);
       }
@@ -4927,6 +4940,9 @@ export function MarketProvider({ children }: { children: ReactNode }) {
 
 
     const availableBalance = Math.max(0, Math.round((realizedBounties - totalPrincipalBoosted - totalUpiPayouts) * 100) / 100);
+    // Only ever cleared explicitly (new submit, input edit, tab switch) — never
+    // by listeners, effects, or sign-out, so the banner can't be wiped mid-view.
+    const clearAuthError = () => setState((s) => ({ ...s, authError: null }));
     return {
       ...state,
       availableBalance,
@@ -4935,6 +4951,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
       frozenInDispute,
       totalPrincipalBoosted,
       totalUpiPayouts,
+      clearAuthError,
       signIn,
       verifyConsumer,
       signOut,

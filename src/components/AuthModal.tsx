@@ -42,7 +42,7 @@ export function AuthModal({
   const [wrongPortalRole, setWrongPortalRole] = useState<'consumer' | 'brand' | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
-  const { supabaseSignIn, supabaseSignUp, pushToast } = useMarket();
+  const { supabaseSignIn, supabaseSignUp, pushToast, authError, clearAuthError } = useMarket();
 
   const isBuyer = role === 'buyer';
   const Icon = isBuyer ? ShieldCheck : Building2;
@@ -52,6 +52,9 @@ export function AuthModal({
   const pwValid = password.length >= 6;
   const nameValid = mode === 'sign-in' || displayName.trim().length >= 2;
   const canSubmit = emailValid && pwValid && nameValid && !submitting;
+  // Context-level authError survives any re-render/unmount of the form;
+  // local validation errors take precedence.
+  const displayError = error ?? authError;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,12 +121,14 @@ export function AuthModal({
     setRole(wrongPortalRole === 'brand' ? 'brand' : 'buyer');
     setWrongPortalRole(null);
     setError(null);
+    clearAuthError();
     setPassword('');
   };
 
-  const clearAuthError = () => {
+  const clearAuthMessages = () => {
     setError(null);
     setWrongPortalRole(null);
+    clearAuthError();
   };
 
   return (
@@ -162,7 +167,7 @@ export function AuthModal({
               type="button"
               onClick={() => {
                 setRole('buyer');
-                clearAuthError();
+                clearAuthMessages();
               }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-300 ${
                 role === 'buyer'
@@ -177,7 +182,7 @@ export function AuthModal({
               type="button"
               onClick={() => {
                 setRole('brand');
-                clearAuthError();
+                clearAuthMessages();
               }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-300 ${
                 role === 'brand'
@@ -234,7 +239,7 @@ export function AuthModal({
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
-                    clearAuthError();
+                    clearAuthMessages();
                   }}
                   placeholder="name@gmail.com"
                   className="w-full rounded-xl border border-[#1F1F24] bg-[#060608] py-3 pl-10 pr-3.5 text-sm text-white placeholder:text-platinum/50 transition-all duration-300 ease-in-out focus:outline-none focus:ring-1 focus:ring-[#00E676]"
@@ -257,7 +262,7 @@ export function AuthModal({
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
-                    clearAuthError();
+                    clearAuthMessages();
                   }}
                   placeholder="At least 6 characters"
                   className="w-full rounded-xl border border-[#1F1F24] bg-[#060608] py-3 pl-10 pr-10 text-sm text-white placeholder:text-platinum/50 transition-all duration-300 ease-in-out focus:outline-none focus:ring-1 focus:ring-[#00E676]"
@@ -274,16 +279,19 @@ export function AuthModal({
             </div>
 
             <AnimatePresence>
-              {error && (
+              {displayError && (
                 <motion.div
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
                   className="space-y-2"
                 >
-                  <div className="flex items-center gap-2 rounded-xl border border-red-900/60 bg-red-950/40 px-3.5 py-2.5 text-xs text-red-400">
-                    <AlertCircle size={13} className="shrink-0" />
-                    {error}
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2 rounded-xl border border-red-500 bg-red-900/60 px-3.5 py-3 text-xs font-semibold text-red-100 shadow-[0_0_12px_rgba(239,68,68,0.25)]"
+                  >
+                    <AlertCircle size={14} className="shrink-0 text-red-300" />
+                    {displayError}
                   </div>
                   {wrongPortalRole && (
                     <button
@@ -335,7 +343,7 @@ export function AuthModal({
               type="button"
               onClick={() => {
                 setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in');
-                clearAuthError();
+                clearAuthMessages();
               }}
               className="font-medium text-[#00E676] transition-colors hover:text-[#00E676]/80"
             >
