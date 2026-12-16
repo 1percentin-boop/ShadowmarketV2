@@ -102,6 +102,26 @@ type MarketState = {
   brandVerifications: Record<string, BrandStatus>;
 };
 
+// Normalizes raw Supabase auth errors into user-friendly sign-in messages.
+function normalizeSignInError(rawMessage?: string): string {
+  const msg = String(rawMessage || '').toLowerCase();
+  if (
+    msg.includes('invalid login credentials') ||
+    msg.includes('invalid_credentials') ||
+    msg.includes('invalid grant') ||
+    msg.includes('invalid email or password')
+  ) {
+    return 'Incorrect email or password.';
+  }
+  if (msg.includes('email not confirmed')) {
+    return 'Please verify your email address before signing in.';
+  }
+  if (msg.includes('too many requests') || msg.includes('rate limit')) {
+    return 'Too many sign-in attempts. Please wait a minute and try again.';
+  }
+  return rawMessage || 'Incorrect email or password.';
+}
+
 export type CheckoutBagFailedItem = {
   itemId: string;
   productTitle: string;
@@ -1804,7 +1824,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
         const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
         if (signInError || !data.user) {
           setState((s) => ({ ...s, authLoading: false }));
-          return { error: signInError?.message || 'Invalid login credentials', wrongPortal: null as 'consumer' | 'brand' | null };
+          return { error: normalizeSignInError(signInError?.message), wrongPortal: null as 'consumer' | 'brand' | null };
         }
         const user = data.user;
         const { data: profileRes } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();

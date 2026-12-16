@@ -83,16 +83,18 @@ export function AuthModal({
         if (signUpError) throw new Error(signUpError);
       } else {
         const expectedPortalRole = isBuyer ? 'consumer' : 'brand';
-        const { error: signInError, wrongPortal } = await supabaseSignIn(
+        const result = await supabaseSignIn(
           email.trim(),
           password,
           expectedPortalRole,
         );
-        if (signInError) {
-          if (wrongPortal) {
-            setWrongPortalRole(wrongPortal);
+        if (result?.error) {
+          if (result.wrongPortal) {
+            setWrongPortalRole(result.wrongPortal);
           }
-          throw new Error(signInError);
+          setError(result.error);
+          pushToast('error', result.error);
+          return;
         }
         const { data: sessData } = await supabase.auth.getSession();
         if (sessData.session?.user.app_metadata?.role === 'superadmin') {
@@ -104,12 +106,8 @@ export function AuthModal({
       const msg = err instanceof Error ? err.message : 'Authentication failed.';
       setError(msg.includes('already registered')
         ? 'This email is already registered. Try signing in instead.'
-        : msg.includes('Invalid login')
-          ? 'Invalid email or password.'
-          : msg);
-      if (!msg.includes('registered as a')) {
-        pushToast('error', msg);
-      }
+        : msg);
+      pushToast('error', msg);
     } finally {
       setSubmitting(false);
     }
@@ -121,6 +119,11 @@ export function AuthModal({
     setWrongPortalRole(null);
     setError(null);
     setPassword('');
+  };
+
+  const clearAuthError = () => {
+    setError(null);
+    setWrongPortalRole(null);
   };
 
   return (
@@ -157,7 +160,10 @@ export function AuthModal({
           <div className="mt-4 flex gap-2 rounded-xl border border-[#1F1F24] bg-[#060608] p-1">
             <button
               type="button"
-              onClick={() => setRole('buyer')}
+              onClick={() => {
+                setRole('buyer');
+                clearAuthError();
+              }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-300 ${
                 role === 'buyer'
                   ? 'bg-[#00E676]/10 text-[#00E676]'
@@ -169,7 +175,10 @@ export function AuthModal({
             </button>
             <button
               type="button"
-              onClick={() => setRole('brand')}
+              onClick={() => {
+                setRole('brand');
+                clearAuthError();
+              }}
               className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-300 ${
                 role === 'brand'
                   ? 'bg-[#00E676]/10 text-[#00E676]'
@@ -223,7 +232,10 @@ export function AuthModal({
                   inputMode="email"
                   autoComplete="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearAuthError();
+                  }}
                   placeholder="name@gmail.com"
                   className="w-full rounded-xl border border-[#1F1F24] bg-[#060608] py-3 pl-10 pr-3.5 text-sm text-white placeholder:text-platinum/50 transition-all duration-300 ease-in-out focus:outline-none focus:ring-1 focus:ring-[#00E676]"
                 />
@@ -243,7 +255,10 @@ export function AuthModal({
                   type={showPw ? 'text' : 'password'}
                   autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    clearAuthError();
+                  }}
                   placeholder="At least 6 characters"
                   className="w-full rounded-xl border border-[#1F1F24] bg-[#060608] py-3 pl-10 pr-10 text-sm text-white placeholder:text-platinum/50 transition-all duration-300 ease-in-out focus:outline-none focus:ring-1 focus:ring-[#00E676]"
                 />
@@ -320,7 +335,7 @@ export function AuthModal({
               type="button"
               onClick={() => {
                 setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in');
-                setError(null);
+                clearAuthError();
               }}
               className="font-medium text-[#00E676] transition-colors hover:text-[#00E676]/80"
             >
